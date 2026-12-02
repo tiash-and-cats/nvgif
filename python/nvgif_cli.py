@@ -15,7 +15,7 @@ def make_checker(size, square=8, c1=(192, 192, 192), c2=(255, 255, 255)):
                             bg.putpixel((x + i, y + j), c2)
     return bg
 
-def view_image(img, title="Viewer"):
+def view_image(img, title):
     w, h = img.size
     win = tk.Tk()
     win.title(title)
@@ -34,7 +34,6 @@ def view_image(img, title="Viewer"):
 
 def main():
     parser = argparse.ArgumentParser(
-        prog="nvgif",
         description="Not Very Good Image Format CLI"
     )
     sub = parser.add_subparsers(dest="command", required=True)
@@ -42,9 +41,21 @@ def main():
     encode = sub.add_parser("encode", help="Encode PNG to NVGIF")
     encode.add_argument("input", help="Input image file (.png/.jpeg/.bmp/etc.)")
     encode.add_argument("output", help="Output file (.nvg)")
-    encode.add_argument("-V", "--version", type=int, choices=[1, 2, 3, 4, 5, 6], default=6, help="NVGIF version (default: 6)")
-    encode.add_argument("-c", "--compression", choices=["none", "rle", "zlib", "rlezlib", "rgb565"], nargs="*", help="Compression type (rlezlib only for v4, rgb565 and multiple values, e.g. -c rle zlib, for >=v5)")
-    encode.add_argument("-a", "--alpha", action="store_true", help="Enable alpha (NVGIF v3+ only)")
+    encode.add_argument(
+        "-V", "--version",
+        type=int, choices=[1, 2, 3, 4, 5, 6], 
+        default=6, help="NVGIF version (default: 6)"
+    )
+    encode.add_argument(
+        "-c", "--compression",
+        choices=["none", "rle", "zlib", "rlezlib", "rgb565"], 
+        nargs="*", help="Compression type (rlezlib only for v4,"
+        " rgb565 and multiple values, e.g. -c rle zlib, for >=v5)"
+    )
+    encode.add_argument(
+        "-a", "--alpha", action="store_true", 
+        help="Enable alpha (NVGIF v3+ only)"
+    )
 
     decode = sub.add_parser("decode", help="Convert NVGIF to PNG")
     decode.add_argument("input", help="Input .nvg file")
@@ -60,50 +71,77 @@ def main():
     nv = NVGIF()
 
     if args.command == "encode":        nv.encode(
-            args.input, args.output, 
+            args.input,
             version=args.version, 
             compression=args.compression, 
             alpha=args.alpha
-        )        print(f"✓ Encoded NVGIF v{args.version}: {args.input} → {args.output}")
+        ).save(args.output)        print(f"✓ Encoded NVGIF v{args.version}: {args.input} → {args.output}")
 
     elif args.command == "decode":
-        nv.decode(args.input, args.output)
+        nv.decode(args.input).save(args.output)
         print(f"✓ Decoded NVGIF: {args.input} → {args.output}")
 
     elif args.command == "info":
         with open(args.input, "rb") as f:
-            hdr = f.read(11)
-        ver = hdr[3]
-        if ver == 1:
-            w = int.from_bytes(hdr[4:6], "big")
-            h = int.from_bytes(hdr[6:8], "big")
-            print(f"NVGIF v1 — {w}×{h}")
-        elif ver in (2, 3, 4, 5):
-            if ver >= 5:
+            magic = f.read(3)
+            if magic != b"NVG":
+                print("✗ Not a valid NVGIF file")
+                return
+            ver = f.read(1)[0]
+
+            if ver == 1:
+                hdr = f.read(4)
+                w = int.from_bytes(hdr[0:2], "big")
+                h = int.from_bytes(hdr[2:4], "big")
+                print(f"NVGIF v1: {w}x{h}")
+
+            elif ver == 2:
+                hdr = f.read(5)
+                comp = hdr[0]
+                w = int.from_bytes(hdr[1:3], "big")
+                h = int.from_bytes(hdr[3:5], "big")
+                comp_str = {0: "None", 1: "RLE"}[comp]
+                print(f"NVGIF v2: {w}x{h}, compression={comp_str}")
+
+            elif ver in (3, 4, 5):
+                hdr = f.read(7 if ver < 5 else 7)  # width+height+alpha+comp
+                comp = hdr[0]
+                alpha = hdr[1]
+                w = int.from_bytes(hdr[2:4], "big")
+                h = int.from_bytes(hdr[4:6], "big")
+                if ver == 4:
+                    comp_str = {0: "None", 1: "RLE", 2: "Zlib", 3: "RLE+Zlib"}[comp]
+                elif ver == 5:
+                    c = []
+                    if comp & NVGIFv5.CompressionType.RGB565: c.append("RGB565")
+                    if comp & NVGIFv5.CompressionType.RLE: c.append("RLE")
+                    if comp & NVGIFv5.CompressionType.ZLIB: c.append("ZLib")
+                    comp_str = "+".join(c) if c else "None"
+                print(f"NVGIF v{ver}: {w}x{h}, compression={comp_str
+                      }, alpha={'Yes' if alpha else 'No'}")
+
+            elif ver == 6:
+                hdr = f.read(7)  # comp+alpha+width+height+reserved
+                comp = hdr[0]
+                alpha = hdr[1]
+                w = int.from_bytes(hdr[2:4], "big")
+                h = int.from_bytes(hdr[4:6], "big")
+                checksum = int.from_bytes(f.read(4), "big")
                 c = []
-                if hdr[4] & NVGIFv5.CompressionType.RGB565:
-                    c.append("RGB565")
-                if hdr[4] & NVGIFv5.CompressionType.RLE:
-                    c.append("RLE")
-                if hdr[4] & NVGIFv5.CompressionType.ZLIB:
-                    c.append("ZLib")
-                c = "+".join(c)
-            else:                c = {
-                    0: "None",
-                    1: "RLE",
-                    2: "Zlib",
-                    3: "RLE+Zlib",
-                }[hdr[4]]
-            a = hdr[5] if ver >= 3 else None
-            w = int.from_bytes(hdr[6:8], "big")
-            h = int.from_bytes(hdr[8:10], "big")
-            print(f"NVGIF v{ver} — {w}×{h}, compression={c}, alpha={a and "Yes" or "No"}")
-        else:
-            print("✗ Unsupported NVGIF version")
+                if comp & NVGIFv5.CompressionType.RGB565: c.append("RGB565")
+                if comp & NVGIFv5.CompressionType.RLE: c.append("RLE")
+                if comp & NVGIFv5.CompressionType.ZLIB: c.append("ZLib")
+                comp_str = "+".join(c) if c else "None"
+                print(f"NVGIF v6: {w}x{h}, compression={comp_str
+                      }, alpha={'Yes' if alpha else 'No'}, checksum=0x{
+                      checksum:08X}")
+
+            else:
+                print("✗ Unsupported NVGIF version")
             
     elif args.command == "view":
         img = nv.decode(args.input)
-        view_image(img, f"NVGIF — {args.input}")
+        view_image(img, f"python {__file__} view {args.input}")
 
 if __name__ == "__main__":
     main()

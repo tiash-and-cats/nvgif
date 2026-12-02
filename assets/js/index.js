@@ -45,7 +45,7 @@ function buildTOCView(g, e) {
     e.appendChild(btn);
     const drp = document.createElement("div");
     drp.className = "dropdown-container";
-	drp.style.display = "block";
+    drp.style.display = "block";
     for (let subG of g.childHeadings) {
       buildTOCView(subG, drp);
     }
@@ -103,7 +103,13 @@ if (!globalThis._SPHINX) {
 // Funny quotes!
 const quotes = [
   "You didn't need efficiency, the efficiency was inside you all along.",
-  "Perhaps the best image format was the friends we made along the way."
+  "Perhaps the best image format was the friends we made along the way.",
+  "Yes, we needed another image format. No, we won't be taking questions.",
+  "'To compress your image, you must first compress your brain' - Sun Tzu",
+  "No, that's not a decoding artifact! That's a happy little accident.",
+  "There's a reason the name is Not Very Good Image Format.",
+  "It's a serious statement: NVGIF has no relation to GIF.",
+  "Pronounced 'envy GIF' (with whatever pronunciation of GIF), because we envy GIF.",
 ];
 document.getElementById("quote").textContent = quotes[Math.floor(Math.random() * quotes.length)];
 document.getElementById("year").textContent = new Date().getFullYear();

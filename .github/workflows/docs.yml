@@ -1,4 +1,4 @@
-name: pages - build and deploy docs
+name: pages - build and deploy specs and docs
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: "pages"
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
